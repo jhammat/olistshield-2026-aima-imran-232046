@@ -1,0 +1,178 @@
+\documentclass[journal]{IEEEtran}
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage{hyperref}
+\usepackage{xcolor}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=teal!70!black,
+  citecolor=teal!70!black,
+  urlcolor=teal!70!black
+}
+
+\begin{document}
+
+\title{OlistShield 2026: Conformalized Supply-Chain Risk and Customer Dissatisfaction Triage on Multi-Seller Brazilian E-Commerce with an End-to-End DevOps Pipeline}
+
+\author{Aima~Imran\\
+Department of Computer Science, Faculty of Computing \& Artificial Intelligence\\
+Air University, Islamabad, Pakistan (Roll No. 232046, BSSE 7B)\\
+GitHub: \url{https://github.com/jhammat/olistshield-2026-aima-imran-232046}}
+
+\maketitle
+
+\begin{abstract}
+Online marketplaces lose significant repeat revenue when delayed deliveries and fulfillment friction trigger one- and two-star customer reviews. However, standard e-commerce satisfaction models frequently fail in production for three practical reasons: they rely on static catalog metadata rather than delivery logistics, they suffer from target-encoding leakage or random-split optimism that breaks on future orders, and binary alert thresholds overwhelm customer-support teams with false escalations. In this work, we evaluate 109,362 real delivered order-item records across 95,824 orders from the Olist Brazilian E-Commerce Public Dataset under a strict chronological out-of-time protocol---training strictly on 2016--2017 orders (49,443 items), calibrating on Q1 2018 (23,376 items), and testing on untouched future Q2--Q3 2018 orders (36,543 items, 12.28\% natural dissatisfaction prevalence, zero test-set SMOTE). Combining great-circle Haversine seller-to-customer GPS distances, seven coupled supply-chain and Service Level Agreement (SLA) interaction ratios, and out-of-fold Bayesian seller reliability encoding raises untouched 2018 AUROC from 0.6312 (naive catalog baseline) to 0.7325 ($+10.13\%$ absolute gain) and AUPRC from 0.2083 to 0.3574 ($+71.6\%$ relative gain), while improving Brier calibration from 0.10475 to 0.09391. Wrapping our Platt-calibrated three-model ensemble (XGBoost, LightGBM, Random Forest) in Mondrian Split Conformal Prediction yields three actionable operational states---\textit{Cleared} ($\{0\}$), \textit{Proactive Monitor} ($\{0,1\}$), and \textit{Escalation Alert} ($\{1\}$)---achieving 96.10\% empirical coverage at $\alpha=0.05$ and cutting hard false escalations by 96.06\%. Finally, we package the entire workflow in a reproducible multi-technology DevOps stack spanning Next.js, a mandatory PHP 8.3 REST API, a Python ML microservice, decoupled GitHub Actions CI/CD, multi-stage Docker Compose, AWS EC2 cloud deployment, and idempotent Ansible container automation.
+\end{abstract}
+
+\begin{IEEEkeywords}
+E-Commerce Customer Satisfaction, Supply-Chain Analytics, Split Conformal Prediction, Out-of-Time Validation, TreeSHAP, Reproducible DevOps, Docker Compose, Ansible.
+\end{IEEEkeywords}
+
+\section{Introduction}
+In multi-seller e-commerce marketplaces such as Brazil's Olist platform, thousands of independent merchants ship parcels across long interstate corridors \cite{olist2018dataset}. When an order misses its promised Service Level Agreement (SLA) window or stalls during seller-to-carrier handoff, customers frequently leave 1-star or 2-star reviews that damage both seller conversion and platform trust \cite{silva2024ecommerce}. Proactive customer-operations teams can prevent churn by sending transparent tracking updates or retention vouchers \textit{before} a dissatisfied review is posted---provided an automated model can accurately flag high-risk orders without flooding support agents with false alarms.
+
+A careful audit of published Olist benchmarks reveals three recurring weaknesses:
+\begin{enumerate}
+  \item \textbf{Weak static baselines:} Models trained mainly on product price, weight, and dimensions ignore the physical shipping journey, interstate distance, and carrier handoff bottlenecks.
+  \item \textbf{Leakage and optimistic random splits:} Shuffling 2016--2018 orders randomly or applying SMOTE to validation splits masks real temporal drift in Brazilian shipping conditions and hides true operational false-alarm volume. Similarly, naive in-sample seller target encoding causes gradient boosted trees to overfit historical sellers rather than generalize to future months.
+  \item \textbf{Binary alarm fatigue:} A hard binary classifier forces operations teams to escalate ambiguous middle-risk orders, wasting retention budgets \cite{angelopoulos2023conformal}.
+\end{enumerate}
+
+To solve both the modeling and engineering reproducibility gaps, we introduce \textbf{OlistShield 2026}:
+\begin{itemize}
+  \item \textbf{Strict out-of-time evaluation on 109,362 real order items:} Zero order overlap across splits and zero test-set SMOTE, preserving Q2--Q3 2018's natural 12.28\% dissatisfaction prevalence.
+  \item \textbf{Geospatial and coupled supply-chain feature engineering:} Real Haversine km computed from Brazilian 5-digit ZIP geolocation, seven coupled SLA/freight ratios, and 5-fold out-of-fold Bayesian seller reliability encoding.
+  \item \textbf{Mondrian Split Conformal 3-state triage + TreeSHAP:} Achieves 96.10\% coverage ($\alpha=0.05$) and 90.36\% coverage ($\alpha=0.10$) on future 2018 orders while cutting hard false escalations by 83.7\%--96.1\%.
+  \item \textbf{Full-stack reproducible DevOps pipeline:} Containerized Next.js UI, mandatory PHP 8.3 REST API, Python ML service, decoupled GitHub Actions CI, Docker Compose, AWS EC2, and idempotent Ansible automation \cite{sculley2015debt}.
+\end{itemize}
+
+\section{Dataset and Chronological Evaluation Protocol}
+We join eight relational tables from the public Olist Brazilian E-Commerce dataset \cite{olist2018dataset} (\texttt{orders}, \texttt{order\_items}, \texttt{order\_payments}, \texttt{order\_reviews}, \texttt{products}, \texttt{customers}, \texttt{sellers}, and \texttt{geolocation}). Filtering to delivered orders with valid timestamps and customer reviews yields \textbf{109,362 order-item records across 95,824 unique orders} (overall dissatisfaction prevalence 14.83\% for \texttt{review\_score} $\le 2$).
+
+To reflect real deployment where a model built on past orders must score future months, we enforce strict chronological splits with programmatically verified zero \texttt{order\_id} overlap:
+\begin{itemize}
+  \item \textbf{Training Split (2016--2017):} 49,443 items (43,362 orders; 13.97\% dissatisfied).
+  \item \textbf{Conformal Calibration Split (Q1 2018):} 23,376 items (20,468 orders; 20.63\% dissatisfied during early-2018 logistics spikes).
+  \item \textbf{Untouched Future Test Split (Q2--Q3 2018):} 36,543 items (31,994 orders; 12.28\% dissatisfied). Zero SMOTE or oversampling is ever applied to calibration or test data.
+\end{itemize}
+
+Fig.~\ref{fig:shift} illustrates real temporal distribution shifts between 2016--2017 and Q2--Q3 2018 across freight, transit times, and SLA delays, confirming why out-of-time evaluation is far more realistic than random shuffling.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig1_temporal_logistics_shift.png}
+  \caption{Relative logistics and SLA distribution shift between 2016--2017 training orders and untouched Q2--Q3 2018 test orders in the Olist dataset.}
+  \label{fig:shift}
+\end{figure}
+
+\section{Methodology}
+\subsection{Geospatial Haversine Distance and Coupled Supply-Chain Ratios}
+Using median latitude/longitude coordinates per Brazilian 5-digit ZIP prefix from \texttt{olist\_geolocation\_dataset.csv}, we compute the great-circle Haversine distance $d_{\text{km}}$ between seller and customer. Guided by e-commerce operations principles \cite{silva2024ecommerce}, we engineer seven coupled logistics and pricing indicators on top of 19 base catalog/transit variables (27 total features):
+\begin{align}
+  \text{Freight/Price} &= \frac{\text{freight\_value}}{\max(\text{price}, 1)}, \\
+  \text{Speed Pressure} &= \frac{d_{\text{km}}}{\max(\text{promised\_sla\_days}, 1)}, \\
+  \text{Handoff Ratio} &= \frac{\text{carrier\_handoff\_days}}{\max(\text{promised\_sla\_days}, 1)}, \\
+  \text{SLA Delay} &= \text{actual\_transit\_days} - \text{promised\_sla\_days},
+\end{align}
+alongside parcel volume, Brazilian Correios volumetric weight ratio, price per credit installment, and a strictly causal \texttt{Seller\_Historical\_Risk} feature encoded via 5-fold \texttt{order\_id}-grouped out-of-fold Bayesian smoothing ($m=40$) inside 2016--2017 training only.
+
+\subsection{Calibrated Consensus Ensemble and Split Conformal Triage}
+We train XGBoost \cite{chen2016xgboost}, LightGBM \cite{ke2017lightgbm}, and Random Forest strictly on 2016--2017 training data with class weighting ($\text{weight}=2.0$), wrapping each base tree model in 3-fold out-of-fold Platt scaling \cite{niculescu2005platt} fitted inside training only. Averaging the three calibrated probabilities gives our \textbf{OlistShield 2026 Consensus Ensemble}.
+
+Using untouched Q1 2018 Calibration orders, we compute class-conditional (Mondrian) Split Conformal nonconformity quantiles \cite{angelopoulos2023conformal} for $\alpha \in \{0.05, 0.10\}$, yielding cutoffs $t_{\text{low}}$ and $t_{\text{high}}$. Each incoming future order maps cleanly to:
+\begin{itemize}
+  \item \textbf{Cleared ($\{0\}$)} ($\hat{p} < t_{\text{low}}$): normal delivery; no intervention.
+  \item \textbf{Proactive Monitor ($\{0,1\}$)} ($t_{\text{low}} \le \hat{p} \le t_{\text{high}}$): model abstains; trigger automated WhatsApp/email tracking check-in.
+  \item \textbf{Escalation Alert ($\{1\}$)} ($\hat{p} > t_{\text{high}}$): high-confidence dissatisfaction risk; trigger immediate retention voucher or agent outreach.
+\end{itemize}
+
+\section{Experimental Results on Untouched Q2--Q3 2018 Orders}
+\subsection{Four-Stage Quantitative Ablation}
+Table~\ref{tab:ablation} and Fig.~\ref{fig:ablation} summarize all ablation stages on the 36,543 untouched future 2018 order items. The Naive Catalog Baseline achieves only 0.6312 AUROC and 0.2083 AUPRC. Adding GPS distance and transit durations lifts AUROC to 0.7183 ($+8.71\%$). Adding our coupled SLA/freight ratios and out-of-fold seller reliability raises XGBoost to 0.7321, and combining all three calibrated tree families in our Consensus Ensemble achieves \textbf{0.7325 AUROC} ($+10.13\%$ over baseline), \textbf{0.3574 AUPRC} ($+71.6\%$ relative gain), and the best probability calibration (\textbf{0.09391 Brier score}).
+
+\begin{table}[t]
+  \centering
+  \caption{Strict Out-of-Time External Validation on Untouched Q2--Q3 2018 Olist Orders ($n=36{,}543$ Items, Zero Test SMOTE)}
+  \label{tab:ablation}
+  \resizebox{\linewidth}{!}{
+  \begin{tabular}{lcccccc}
+    \toprule
+    \textbf{Ablation Stage \& Model} & \textbf{Feat.} & \textbf{Q1 Cal AUC} & \textbf{Future AUC} & \textbf{AUPRC} & \textbf{F1} & \textbf{Brier} \\
+    \midrule
+    S0: Naive Catalog Baseline (XGB) & 10 & 0.6401 & 0.6312 & 0.2083 & 0.2774 & 0.10475 \\
+    S1: + GPS \& Logistics (XGB) & 19 & 0.8155 & 0.7183 & 0.3287 & 0.3756 & 0.09600 \\
+    S2: + Coupled Ratios (XGB) & 27 & 0.8259 & 0.7321 & 0.3547 & 0.3914 & 0.09406 \\
+    S2: + Coupled Ratios (LGB) & 27 & 0.8226 & 0.7282 & 0.3504 & 0.3714 & 0.09461 \\
+    S2: + Coupled Ratios (RF) & 27 & 0.8264 & 0.7319 & 0.3582 & 0.3951 & 0.09390 \\
+    \textbf{S3: Consensus Ensemble} & \textbf{27} & \textbf{0.8267} & \textbf{0.7325} & \textbf{0.3574} & \textbf{0.3899} & \textbf{0.09391} \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig2_ablation_progression.png}
+  \caption{Monotonic AUROC and AUPRC improvement across all four ablation stages on untouched Q2--Q3 2018 Olist orders.}
+  \label{fig:ablation}
+\end{figure}
+
+\subsection{Mondrian Split Conformal Triage and TreeSHAP}
+Table~\ref{tab:conformal} and Fig.~\ref{fig:conformal} verify that Mondrian Split Conformal triage honors target coverage on future 2018 orders: \textbf{96.10\% empirical coverage} at $\alpha=0.05$ (cutting hard false escalations by \textbf{96.06\%}) and \textbf{90.36\% empirical coverage} at $\alpha=0.10$ (cutting hard false escalations by \textbf{83.73\%}). Fig.~\ref{fig:roc} confirms strong ROC/PR separation and well-behaved Platt calibration, while Fig.~\ref{fig:shap} shows via TreeSHAP \cite{lundberg2020treeshap} that \texttt{items\_in\_order} (\#1, 0.408), our engineered \texttt{SLA\_Delay\_Days} (\#2, 0.250), \texttt{actual\_transit\_days} (\#3, 0.208), and out-of-fold \texttt{Seller\_Historical\_Risk} (\#4, 0.122) are the dominant drivers of customer dissatisfaction.
+
+\begin{table}[t]
+  \centering
+  \caption{Mondrian Split Conformal Triage on Future Q2--Q3 2018 Orders ($n=36{,}543$)}
+  \label{tab:conformal}
+  \resizebox{\linewidth}{!}{
+  \begin{tabular}{lcccccc}
+    \toprule
+    \textbf{Model} & $\alpha$ & \textbf{Coverage} & \textbf{Cleared} & \textbf{Monitor} & \textbf{Alert} & \textbf{FAR Cut} \\
+    \midrule
+    \textbf{Consensus Ensemble} & \textbf{0.05} & \textbf{96.10\%} & 28.5\% & 66.6\% & 4.9\% & \textbf{96.06\%} \\
+    \textbf{Consensus Ensemble} & \textbf{0.10} & \textbf{90.36\%} & 48.8\% & 40.2\% & 11.0\% & \textbf{83.73\%} \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig3_conformal_triage_zones.png}
+  \caption{Split Conformal 3-state order triage distribution, empirical coverage, and hard false-escalation reduction on Q2--Q3 2018.}
+  \label{fig:conformal}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig4_roc_pr_calibration.png}
+  \caption{ROC curves, Precision--Recall curves, and Platt probability calibration on untouched Q2--Q3 2018 Olist orders.}
+  \label{fig:roc}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig5_shap_global_importance.png}
+  \caption{Global TreeSHAP feature attribution on future 2018 orders (green bars denote engineered supply-chain novelty features).}
+  \label{fig:shap}
+\end{figure}
+
+\section{Reproducibility and End-to-End DevOps Deployment}
+To ensure OlistShield 2026 is fully reproducible, inspectable, and accessible to external reviewers without local setup friction \cite{sculley2015debt}, we engineered an eight-stage DevOps pipeline:
+\begin{enumerate}
+  \item \textbf{Multi-Tech Microservice Stack:} A \textbf{Next.js 15} interactive dashboard (\texttt{frontend/}) communicates over CORS/JSON with a mandatory \textbf{PHP 8.3 REST API} (\texttt{backend/public/index.php}, \texttt{src/LogisticsHelper.php}) that validates order bounds, computes independent PHP supply-chain audit ratios, serves the 20-order 2018 sample dataset (\texttt{/api/dataset}), and proxies live scoring to a \textbf{Python 3.11 Flask ML engine} (\texttt{ml-service/}) loading \texttt{olist\_risk\_model.pkl} and live \texttt{TreeSHAP}.
+  \item \textbf{Git Governance \& Decoupled GitHub Actions CI:} Feature branches merge cleanly into \texttt{main} with strict \texttt{.gitignore} and \texttt{.env.example} hygiene. Three separate workflows provide independent failure reporting: \texttt{backend-ci.yml} (PHP syntax lint + unit tests + 8 Python scientific audit tests), \texttt{frontend-ci.yml} (Node 22 + TypeScript + Next.js build), and \texttt{integration-e2e.yml} (Docker Compose boot, CORS verification, live conformal API checks, UI check, and Ansible verification).
+  \item \textbf{Multi-Stage Docker Compose, AWS EC2 \& Ansible:} Each tier uses a multi-stage \texttt{Dockerfile} paired with \texttt{.dockerignore} and a single \texttt{compose.yaml} on a bridge network (\texttt{olistshield-net}) with healthchecks. Deployed publicly on an Ubuntu 24.04 AWS EC2 server with configured Security Group rules, all three live containers (\texttt{olistshield-frontend}, \texttt{olistshield-php-api}, \texttt{olistshield-ml-engine}) are configured via Ansible (\texttt{ansible/inventory.ini}, \texttt{ansible/install\_monitoring.yml}) using \texttt{community.docker.docker}, confirming \texttt{changed=0} idempotency on repeat execution.
+\end{enumerate}
+
+\section{Conclusion}
+OlistShield 2026 shows that real supply-chain feature engineering, leak-free out-of-fold seller modeling, and Mondrian Split Conformal triage substantially improve future customer dissatisfaction prediction on 109,362 real Olist order items ($+10.13\%$ AUROC, $+71.6\%$ relative AUPRC, 96.10\% coverage, and 96.06\% fewer false escalations). Packaging the model across Next.js, PHP 8.3, Python, GitHub Actions CI, multi-stage Docker Compose, AWS EC2, and Ansible delivers a transparent, reproducible capstone ready for peer review.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
