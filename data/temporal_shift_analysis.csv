@@ -1,0 +1,11 @@
+Feature,Train_2016_2017_Mean,Test_Q2Q3_2018_Mean,Shift_Delta,Relative_Shift_Pct
+price,120.237,122.725,2.487,2.07
+freight_value,19.344,21.038,1.694,8.76
+haversine_km,619.68,559.248,-60.431,-9.75
+promised_sla_days,24.887,21.96,-2.927,-11.76
+actual_transit_days,12.907,9.714,-3.193,-24.74
+carrier_handoff_days,3.121,2.276,-0.845,-27.09
+SLA_Delay_Days,-11.98,-12.246,-0.266,-2.22
+Freight_to_Price_Ratio,0.318,0.326,0.008,2.54
+interstate_route,0.666,0.595,-0.071,-10.64
+items_in_order,1.383,1.393,0.011,0.78

@@ -1,0 +1,9 @@
+Model,alpha,target_coverage,t_low,t_high,empirical_coverage,pos_coverage,neg_coverage,pct_cleared,pct_monitor,pct_alert,matched_binary_fp,conformal_hard_fp,false_alarm_reduction_pct,hard_alert_precision_pct
+OlistShield Ensemble (XGB+LGB+RF),0.05,0.95,0.06718,0.31849,0.961,0.877,0.9727,28.5,66.63,4.87,22195,874,96.06,50.93
+OlistShield Ensemble (XGB+LGB+RF),0.1,0.9,0.08305,0.23955,0.9036,0.7689,0.9225,48.76,40.2,11.03,15273,2485,83.73,38.37
+OlistShield XGBoost,0.05,0.95,0.06631,0.32458,0.9583,0.8654,0.9713,29.54,65.45,5.01,21867,919,95.8,49.81
+OlistShield XGBoost,0.1,0.9,0.08271,0.24301,0.9063,0.766,0.926,49.76,39.5,10.74,14921,2373,84.1,39.51
+OlistShield LightGBM,0.05,0.95,0.06511,0.31895,0.959,0.8768,0.9705,28.68,66.17,5.14,22127,946,95.72,49.65
+OlistShield LightGBM,0.1,0.9,0.08362,0.23868,0.9064,0.7548,0.9276,50.59,39.04,10.37,14669,2321,84.18,38.73
+OlistShield Random Forest,0.05,0.95,0.06588,0.316,0.9635,0.8961,0.9729,24.17,70.95,4.88,23690,869,96.33,51.26
+OlistShield Random Forest,0.1,0.9,0.07956,0.24309,0.9066,0.7954,0.9222,43.74,45.08,11.18,16991,2495,85.32,38.92

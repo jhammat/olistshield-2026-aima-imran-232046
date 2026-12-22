@@ -1,0 +1,7 @@
+Pipeline,Model,Features,Cal_Q1_2018_AUROC,Test_Q2Q3_2018_AUROC,Test_AUPRC,Test_Brier,Test_F1,Test_Precision,Test_Recall,Test_Specificity
+Stage 0: Naive Catalog Baseline,XGBoost,10,0.6401,0.6312,0.2083,0.10475,0.2774,0.2604,0.2969,0.882
+Stage 1: + GPS & Transit Logistics,XGBoost,19,0.8155,0.7183,0.3287,0.096,0.3756,0.3487,0.407,0.8936
+Stage 2: + Coupled Ratios & Seller Risk,XGBoost,27,0.8259,0.7321,0.3547,0.09406,0.3914,0.3608,0.4277,0.894
+Stage 2: + Coupled Ratios & Seller Risk,LightGBM,27,0.8226,0.7282,0.3504,0.09461,0.3714,0.3529,0.392,0.8994
+Stage 2: + Coupled Ratios & Seller Risk,Random Forest,27,0.8264,0.7319,0.3582,0.0939,0.3951,0.3448,0.4627,0.8769
+Stage 3: OlistShield 2026 Consensus,Ensemble (XGB+LGB+RF),27,0.8267,0.7325,0.3574,0.09391,0.3899,0.356,0.431,0.8908
